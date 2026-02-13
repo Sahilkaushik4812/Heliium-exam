@@ -1,0 +1,227 @@
+{
+  "name": "HELIIUM PRO v3 MASTER",
+  "nodes": [
+
+    {
+      "parameters": {
+        "fields": {
+          "values": [
+            { "fieldLabel": "Upload PDF", "fieldType": "file", "required": true },
+            { "fieldLabel": "Subject", "fieldType": "text", "required": true }
+          ]
+        }
+      },
+      "name": "Teacher Upload",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 1,
+      "position": [200, 150]
+    },
+
+    {
+      "parameters": {
+        "binaryPropertyName": "Upload PDF"
+      },
+      "name": "Read PDF",
+      "type": "n8n-nodes-base.readPDF",
+      "typeVersion": 1,
+      "position": [450, 150]
+    },
+
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-pro:generateContent?key=YOUR_GEMINI_API_KEY",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\n \"contents\":[{\"parts\":[{\"text\":\"Create competitive exam paper with sections: Single MCQ (5), Multi MCQ (5), Integer (5). Return JSON:\\n{questions:{},answer_key:{single:[],multi:[],integer:[]}}\\n\\nCONTENT:\\n{{$json['text']}}\"}]}]\n}"
+      },
+      "name": "Gemini Generate Exam",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [700, 150]
+    },
+
+    {
+      "parameters": {
+        "functionCode": "const examId = 'EX' + Date.now();\nreturn [{ examId, subject:$node['Teacher Upload'].json.Subject, questions: $json.candidates?.[0]?.content?.parts?.[0]?.text || '' }];"
+      },
+      "name": "Create Exam ID",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [950, 150]
+    },
+
+    {
+      "parameters": {
+        "operation": "append",
+        "sheetId": "YOUR_GOOGLE_SHEET_ID",
+        "range": "Exams!A:E"
+      },
+      "name": "Save Exam",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4,
+      "position": [1200, 150]
+    },
+
+
+
+
+
+    {
+      "parameters": {
+        "fields": {
+          "values": [
+            { "fieldLabel": "RollNo", "fieldType": "text", "required": true },
+            { "fieldLabel": "Password", "fieldType": "text", "required": true },
+            { "fieldLabel": "ExamID", "fieldType": "text", "required": true }
+          ]
+        }
+      },
+      "name": "Student Login",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 1,
+      "position": [200, 450]
+    },
+
+    {
+      "parameters": {
+        "operation": "read",
+        "sheetId": "YOUR_GOOGLE_SHEET_ID",
+        "range": "Students!A:D"
+      },
+      "name": "Read Students",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4,
+      "position": [450, 450]
+    },
+
+    {
+      "parameters": {
+        "functionCode": "const roll=$node['Student Login'].json.RollNo;\nconst pass=$node['Student Login'].json.Password;\nconst st=items.map(i=>i.json).find(s=>String(s.RollNo)===String(roll)&&String(s.Password)===String(pass));\nif(!st) return [{success:false,message:'Login Failed'}];\nreturn [{success:true,rollNo:st.RollNo,name:st.Name,examId:$node['Student Login'].json.ExamID}];"
+      },
+      "name": "Validate Student",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [700, 450]
+    },
+
+
+
+
+
+    {
+      "parameters": {
+        "fields": {
+          "values": [
+            { "fieldLabel": "RollNo", "fieldType": "text", "required": true },
+            { "fieldLabel": "ExamID", "fieldType": "text", "required": true },
+            { "fieldLabel": "Single", "fieldType": "text", "required": true },
+            { "fieldLabel": "Multi", "fieldType": "text", "required": true },
+            { "fieldLabel": "Integer", "fieldType": "text", "required": true }
+          ]
+        }
+      },
+      "name": "Exam Submit",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 1,
+      "position": [200, 750]
+    },
+
+    {
+      "parameters": {
+        "functionCode": "const correctSingle=['A','B','C','D','A'];\nconst studentSingle=$node['Exam Submit'].json.Single.split(' ');\nlet score=0;\nfor(let i=0;i<correctSingle.length;i++){\n if(studentSingle[i]===correctSingle[i]) score+=4;\n else score-=1;\n}\nreturn [{rollNo:$node['Exam Submit'].json.RollNo,examId:$node['Exam Submit'].json.ExamID,score}];"
+      },
+      "name": "Evaluate Exam",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [450, 750]
+    },
+
+    {
+      "parameters": {
+        "operation": "append",
+        "sheetId": "YOUR_GOOGLE_SHEET_ID",
+        "range": "Results!A:D"
+      },
+      "name": "Save Result",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4,
+      "position": [700, 750]
+    },
+
+    {
+      "parameters": {
+        "operation": "read",
+        "sheetId": "YOUR_GOOGLE_SHEET_ID",
+        "range": "Results!A:D"
+      },
+      "name": "Read Results",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4,
+      "position": [950, 750]
+    },
+
+    {
+      "parameters": {
+        "functionCode": "const rows=items.map(i=>i.json);\nrows.sort((a,b)=>Number(b.Score)-Number(a.Score));\nreturn rows.map((r,i)=>({json:{...r,Rank:i+1}}));"
+      },
+      "name": "Calculate Rank",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [1200, 750]
+    },
+
+    {
+      "parameters": {
+        "html": "<html><body style='text-align:center;font-family:Arial;'>\n<h1>HELIIUM</h1>\n<h2>Certificate of Achievement</h2>\n<p>Student: {{$json['RollNo']}}</p>\n<p>Score: {{$json['Score']}}</p>\n<p>Rank: {{$json['Rank']}}</p>\n</body></html>"
+      },
+      "name": "Generate Certificate",
+      "type": "n8n-nodes-base.html",
+      "typeVersion": 1,
+      "position": [1450, 750]
+    }
+
+  ],
+
+  "connections": {
+
+    "Teacher Upload": {
+      "main": [[{ "node": "Read PDF", "type": "main", "index": 0 }]]
+    },
+    "Read PDF": {
+      "main": [[{ "node": "Gemini Generate Exam", "type": "main", "index": 0 }]]
+    },
+    "Gemini Generate Exam": {
+      "main": [[{ "node": "Create Exam ID", "type": "main", "index": 0 }]]
+    },
+    "Create Exam ID": {
+      "main": [[{ "node": "Save Exam", "type": "main", "index": 0 }]]
+    },
+
+    "Student Login": {
+      "main": [[{ "node": "Read Students", "type": "main", "index": 0 }]]
+    },
+    "Read Students": {
+      "main": [[{ "node": "Validate Student", "type": "main", "index": 0 }]]
+    },
+
+    "Exam Submit": {
+      "main": [[{ "node": "Evaluate Exam", "type": "main", "index": 0 }]]
+    },
+    "Evaluate Exam": {
+      "main": [[{ "node": "Save Result", "type": "main", "index": 0 }]]
+    },
+    "Save Result": {
+      "main": [[{ "node": "Read Results", "type": "main", "index": 0 }]]
+    },
+    "Read Results": {
+      "main": [[{ "node": "Calculate Rank", "type": "main", "index": 0 }]]
+    },
+    "Calculate Rank": {
+      "main": [[{ "node": "Generate Certificate", "type": "main", "index": 0 }]]
+    }
+
+  },
+
+  "active": false
+}
